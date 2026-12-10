@@ -22,9 +22,10 @@ def main():
     os.chdir(Path(__file__).resolve().parent)
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     from cloud.browser import PROFILE, BrowserSession
+    from cloud.browser_options import resolve_browser_channel
     from cloud.launcher import check, configure
 
-    with closing(BrowserSession(profile or PROFILE)) as session:
+    with closing(BrowserSession(profile or PROFILE, channel=resolve_browser_channel())) as session:
         session.start_browser()
         if args.check:
             check(session, args.timeout, args.enter)

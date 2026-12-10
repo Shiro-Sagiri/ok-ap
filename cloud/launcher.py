@@ -9,6 +9,7 @@ import win32gui
 from ok import og
 from ok.util.window import get_window_bounds
 
+from cloud import browser_options
 from src.interaction.cloud_game import CloudCapture, CloudInteraction
 
 
@@ -147,6 +148,10 @@ def configure(session):
             },
             "gui_title": "ok-ap · 云游戏",
             "config_folder": "configs/cloud",
+            "global_configs": [
+                *config.get("global_configs", []),
+                browser_options.create_cloud_browser_options(),
+            ],
             "onetime_tasks": [
                 ["cloud.route", name] if name == "RunRouteTask" else [module, name]
                 for module, name in config["onetime_tasks"]
