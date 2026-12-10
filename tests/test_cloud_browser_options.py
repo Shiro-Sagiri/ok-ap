@@ -97,26 +97,26 @@ class BrowserSessionChannelTests(unittest.TestCase):
 
         session = browser.BrowserSession(".", channel="chrome")
         self.addCleanup(session.close)
-        with patch.object(session, "_run", side_effect=PlaywrightError("boom")):
-            with self.assertRaises(PlaywrightError):
-                session.start_browser()
+        with patch.object(session, "_run", side_effect=PlaywrightError("boom")), self.assertRaises(PlaywrightError):
+            session.start_browser()
         self.assertEqual(session.channel, "msedge")
 
 
 class MainCloudChannelTests(unittest.TestCase):
     def test_main_passes_the_resolved_channel_to_the_session(self):
         for channel in ["chrome", "msedge"]:
-            with self.subTest(channel=channel), temp_dir() as tmp:
-                with (
-                    patch("sys.argv", ["main_cloud.py", "--check", "--profile", tmp]),
-                    patch("main_cloud.os.chdir"),
-                    patch("main_cloud.ctypes.windll.user32.SetProcessDpiAwarenessContext"),
-                    patch("cloud.browser_options.resolve_browser_channel", return_value=channel),
-                    patch.object(browser, "BrowserSession", autospec=True) as create,
-                    patch("cloud.launcher.check"),
-                ):
-                    main()
-                    create.assert_called_once_with(Path(tmp).resolve(), channel=channel)
+            with (
+                self.subTest(channel=channel),
+                temp_dir() as tmp,
+                patch("sys.argv", ["main_cloud.py", "--check", "--profile", tmp]),
+                patch("main_cloud.os.chdir"),
+                patch("main_cloud.ctypes.windll.user32.SetProcessDpiAwarenessContext"),
+                patch("cloud.browser_options.resolve_browser_channel", return_value=channel),
+                patch.object(browser, "BrowserSession", autospec=True) as create,
+                patch("cloud.launcher.check"),
+            ):
+                main()
+                create.assert_called_once_with(Path(tmp).resolve(), channel=channel)
 
 
 if __name__ == "__main__":
