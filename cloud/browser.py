@@ -115,8 +115,9 @@ STREAM_STATE = """(() => {
 class BrowserSession(BrowserCaptureMethod):
     exit_event: threading.Event
 
-    def __init__(self, profile):
+    def __init__(self, profile, channel="msedge"):
         self.profile = Path(profile).resolve()
+        self.channel = channel
         self.inputs = None
         self._screencasting = False
         self._close_lock = threading.Lock()
@@ -175,22 +176,37 @@ class BrowserSession(BrowserCaptureMethod):
             return None
 
     def start_browser(self):
-        self._run(self._start_browser_async(), timeout=45)
+        try:
+            self._run(self._start_browser_async(), timeout=45)
+        except PlaywrightError as exc:
+            if self.channel == "msedge":
+                raise
+            # Only the configured channel is missing (e.g. Chrome not installed):
+            # fall back to the bundled-preference default, Edge.
+            logging.getLogger(__name__).warning(
+                "以 %s 启动云游戏浏览器失败，回退到 Microsoft Edge：%s", self.channel, exc
+            )
+            self.channel = "msedge"
+            self._run(self._start_browser_async(), timeout=45)
 
-    async def _launch_browser_async(self):
-        self.playwright = await async_playwright().start()
+    async def _launch_chromium_async(self):
         # The upstream launcher brings its page to the foreground to find its HWND.
         # Keep its private Playwright pipe, create our first window minimized and
         # find it by the dedicated browser process, independently of its page title.
-        self.browser = await self.playwright.chromium.launch_persistent_context(
+        return await self.playwright.chromium.launch_persistent_context(
             str(self.profile),
-            channel="msedge",
+            channel=self.channel,
             headless=False,
             ignore_default_args=True,
             viewport={"width": SIZE[0], "height": SIZE[1]},
             device_scale_factor=1,
             args=[
                 "--remote-debugging-pipe",
+                # Playwright would add --no-sandbox by default, but
+                # ignore_default_args=True strips it; Chrome then dies with
+                # STATUS_BREAKPOINT when the renderer sandbox cannot start
+                # (restricted services / Job objects). Keep it explicit.
+                "--no-sandbox",
                 f"--user-data-dir={self.profile}",
                 "--no-startup-window",
                 "--no-first-run",
@@ -205,6 +221,15 @@ class BrowserSession(BrowserCaptureMethod):
                 "--window-size=1920,1080",
             ],
         )
+
+    async def _launch_browser_async(self):
+        self.playwright = await async_playwright().start()
+        try:
+            self.browser = await self._launch_chromium_async()
+        except BaseException:
+            # Don't leak the driver process when the channel itself fails to launch.
+            await self.playwright.stop()
+            raise
         await self.browser.add_init_script(script=f"({FAKE_POINTER_LOCK_JS})();\n{GUARD};\n{STREAM_STATE}")
         browser = self.browser.browser
         if browser is None:

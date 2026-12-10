@@ -79,7 +79,7 @@ class BrowserTests(unittest.TestCase):
             edge.close()
 
     def test_check_opens_and_closes_the_requested_browser_profile(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             for args, expected in [
                 ([], browser.PROFILE),
                 (["--backend", "browser", "--profile", tmp], Path(tmp).resolve()),
@@ -89,11 +89,12 @@ class BrowserTests(unittest.TestCase):
                     patch("sys.argv", ["main_cloud.py", "--check", *args]),
                     patch("main_cloud.os.chdir"),
                     patch("main_cloud.ctypes.windll.user32.SetProcessDpiAwarenessContext"),
+                    patch("cloud.browser_options.resolve_browser_channel", return_value="msedge"),
                     patch.object(browser, "BrowserSession", autospec=True) as create,
                     patch("cloud.launcher.check") as check,
                 ):
                     main()
-                    create.assert_called_once_with(expected)
+                    create.assert_called_once_with(expected, channel="msedge")
                     create.return_value.start_browser.assert_called_once_with()
                     check.assert_called_once_with(create.return_value, 120, False)
                     create.return_value.close.assert_called_once_with()
